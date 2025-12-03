@@ -1,0 +1,121 @@
+name: "VPS Windows 11 Pro - DucThengGaming"
+
+on:
+  workflow_dispatch:
+    inputs:
+      play_time:
+        description: 'Chọn thời gian chơi'
+        required: true
+        default: '6h'
+        type: choice
+        options:
+          - '7h'
+          - '6h'
+          - '5h'
+          - '4h'
+          - '3h'
+          - '2h'
+          - '1h'
+          - '30m'
+          - '20m'
+          - '10m'
+          - '5m'
+
+jobs:
+  win11-vps:
+    runs-on: windows-latest
+    timeout-minutes: 360
+
+    steps:
+      - name: "🌐 Intro hệ thống"
+        shell: pwsh
+        run: |
+          Write-Host "🚀 VPS Windows 11 Pro • DucThengGaming • Full Việt Hoá + Emoji"
+          Write-Host "✅ Không đụng exit code 1"
+
+      - name: "🔐 Cấu hình RDP"
+        shell: pwsh
+        run: |
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 0
+          Set-ItemProperty -Path 'HKLM:\System\CurrentControlSet\Control\Terminal Server\WinStations\RDP-Tcp' -Name UserAuthentication -Value 0
+          netsh advfirewall firewall delete rule name="Allow-RDP" 2>$null
+          netsh advfirewall firewall add rule name="Allow-RDP" dir=in action=allow protocol=TCP localport=3389
+          Restart-Service TermService -Force
+
+      - name: "👤 Tạo User DucThengGaming"
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Security
+          function New-Pass { 
+            $u=[char[]](65..90); $l=[char[]](97..122); $n=[char[]](48..57); $s=[char[]](33..47+58..64+91..96+123..126)
+            $pw=@(); $pw+=$u|Get-Random -Count 2; $pw+=$l|Get-Random -Count 2; $pw+=$n|Get-Random -Count 2; $pw+=$s|Get-Random -Count 2
+            -join ($pw|Sort-Object {Get-Random})
+          }
+          $user="DucThengGaming"; $pass=New-Pass; $secure=ConvertTo-SecureString $pass -AsPlainText -Force
+          if (Get-LocalUser -Name $user -ErrorAction SilentlyContinue) { Remove-LocalUser -Name $user -ErrorAction SilentlyContinue }
+          New-LocalUser -Name $user -Password $secure -AccountNeverExpires
+          Add-LocalGroupMember -Group "Administrators" -Member $user
+          Add-LocalGroupMember -Group "Remote Desktop Users" -Member $user
+          echo "CREDS_USER=$user | PASS=$pass" >> $env:GITHUB_ENV
+
+      - name: "🎵 Tối ưu nghe nhạc + video"
+        shell: pwsh
+        run: |
+          powercfg -setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLE 0
+          powercfg -setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOIDLEDIM 0
+          powercfg -setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOCONLOCK 0
+
+      - name: "🖼️ Wallpaper Wibu"
+        shell: pwsh
+        run: |
+          $url="https://i.imgur.com/6q1hE1G.jpeg"
+          $save="$env:USERPROFILE\Pictures\wibu.jpg"
+          Invoke-WebRequest -Uri $url -OutFile $save
+          $code=@"
+using System.Runtime.InteropServices;
+public class W {
+[DllImport("user32.dll",SetLastError=true)]
+public static extern bool SystemParametersInfo(int uAction,int uParam,string lpvParam,int fuWinIni);
+}
+"@
+          Add-Type $code
+          [W]::SystemParametersInfo(20,0,$save,3)
+
+      - name: "🔗 Cài Tailscale & kết nối nhanh"
+        shell: pwsh
+        run: |
+          $ts="https://pkgs.tailscale.com/stable/tailscale-setup-1.82.0-amd64.msi"
+          $file="$env:TEMP\ts.msi"
+          Invoke-WebRequest $ts -OutFile $file
+          Start-Process msiexec.exe -ArgumentList "/i `"$file`" /quiet /norestart" -Wait
+          Remove-Item $file -Force
+          & "$env:ProgramFiles\Tailscale\tailscale.exe" up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }}
+          $ip=$null; $r=0
+          while (-not $ip -and $r -lt 10) { $ip=& "$env:ProgramFiles\Tailscale\tailscale.exe" ip -4; Start-Sleep 3; $r++ }
+          echo "TS_IP=$ip" >> $env:GITHUB_ENV
+
+      - name: "🔍 Kiểm tra kết nối RDP"
+        shell: pwsh
+        run: |
+          if (-not (Test-NetConnection -ComputerName $env:TS_IP -Port 3389).TcpTestSucceeded) { Write-Error "Port 3389 không hoạt động!"; exit 1 }
+
+      - name: "⏳ Bộ đếm giờ chơi"
+        shell: pwsh
+        run: |
+          $Selected="${{ github.event.inputs.play_time }}"
+          $Times=@{"7h"=25200;"6h"=21600;"5h"=18000;"4h"=14400;"3h"=10800;"2h"=7200;"1h"=3600;"30m"=1800;"20m"=1200;"10m"=600;"5m"=300}
+          $Duration=$Times[$Selected]; $End=(Get-Date).AddSeconds($Duration)
+          while ((Get-Date)-lt $End) {
+              $Remain=$End-(Get-Date)
+              $hours=[int]$Remain.TotalHours
+              $mins=$Remain.Minutes
+              $secs=$Remain.Seconds
+              Write-Host "⏳ Thời gian còn lại: $hours h $mins m $secs s"
+              Start-Sleep 10
+          }
+
+      - name: "📌 Thông tin truy cập"
+        shell: pwsh
+        run: |
+          Write-Host "🌐 IP: $env:TS_IP"
+          Write-Host "👤 User: $env:CREDS_USER"
